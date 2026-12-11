@@ -83,6 +83,7 @@ export function ViewerModal({
   viewingVersion?: number;
 }) {
   const canEdit = viewingVersion === undefined && (!permissions || permissions.can_update);
+  const canDownload = !permissions || permissions.can_download;
   const title = viewingVersion === undefined ? item.name : `${item.name} · Version ${viewingVersion}`;
   const [isPiPActive, setIsPiPActive] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -352,7 +353,7 @@ export function ViewerModal({
                 {isExpanded ? <Shrink className="w-4 h-4" /> : <Expand className="w-4 h-4" />}
               </button>
             )}
-            {!item.isFolder && (
+            {!item.isFolder && canDownload && (
               <button
                 onClick={() => onDownload(item)}
                 disabled={isItemProcessing(item) || isItemFailed(item)}
@@ -396,15 +397,17 @@ export function ViewerModal({
               </div>
             )}
           </div>
-          <button
-            onClick={() => onDownload(item)}
-            disabled={unavailable}
-            aria-label="Download"
-            title="Download"
-            className={mobileIconButton}
-          >
-            <Download className="w-5 h-5" />
-          </button>
+          {canDownload && (
+            <button
+              onClick={() => onDownload(item)}
+              disabled={unavailable}
+              aria-label="Download"
+              title="Download"
+              className={mobileIconButton}
+            >
+              <Download className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         <div

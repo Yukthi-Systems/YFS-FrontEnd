@@ -99,20 +99,23 @@ export interface DownloadSession {
   expires_at: string; // RFC3339
 }
 
-// POST /files/download — one file per call; the response is an array of one.
-export const requestFileDownload = async (accessToken: string, req: FileDownloadRequest): Promise<DownloadSession> => {
-  const { data } = await apiRequest<(Omit<DownloadSession, "token"> & { token?: string; access_token?: string })[]>(
-    "/files/download",
-    {
-      accessToken,
-      method: "POST",
-      body: JSON.stringify(req),
-    }
-  );
+export type RawDownloadSessions = (Omit<DownloadSession, "token"> & { token?: string; access_token?: string })[];
+
+export const firstDownloadSession = (data: RawDownloadSessions | null): DownloadSession => {
   const session = data?.[0];
   if (!session) throw new Error("Download session response was empty");
   // Download sessions name it `access_token`, upload sessions `token`.
   return { ...session, token: session.access_token ?? session.token ?? "" };
+};
+
+// POST /files/download — one file per call; the response is an array of one.
+export const requestFileDownload = async (accessToken: string, req: FileDownloadRequest): Promise<DownloadSession> => {
+  const { data } = await apiRequest<RawDownloadSessions>("/files/download", {
+    accessToken,
+    method: "POST",
+    body: JSON.stringify(req),
+  });
+  return firstDownloadSession(data);
 };
 
 export interface FileBasicInfo {
@@ -174,7 +177,7 @@ export interface WopiSession {
   access_token_ttl: number; // epoch ms, as WOPI's access_token_ttl expects
 }
 
-interface RawWopiSession {
+export interface RawWopiSession {
   url: string;
   access_token?: string;
   token?: string;
@@ -219,6 +222,10 @@ export const requestWopiSession = async (
     method: "POST",
     body: JSON.stringify(req),
   });
+  return toWopiSession(data);
+};
+
+export const toWopiSession = (data: RawWopiSession): WopiSession => {
   const token = data.access_token ?? data.token;
   if (!data.url || !token) throw new Error("WOPI session response was missing its url or token.");
   return {

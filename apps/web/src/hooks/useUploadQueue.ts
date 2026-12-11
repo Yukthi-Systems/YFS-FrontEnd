@@ -17,7 +17,14 @@
 
 import { useEffect, useRef } from "react";
 import { useAtom } from "jotai";
-import { type FileUploadRequest, type UploadSession } from "@yfs/service";
+import {
+  buildAnonymousCreationInfo,
+  getPublicFileInfo,
+  requestPublicFileUpload,
+  type FileUploadRequest,
+  type UploadSession,
+} from "@yfs/service";
+import type { FileItem } from "../types/file";
 import { useAuth } from "./useAuth";
 import { useFileSystem } from "./useFileSystem";
 import { useStorageQuota } from "./useUserQuota";
@@ -316,5 +323,70 @@ export const useUploadQueue = () => {
     });
   };
 
-  return { tasks, enqueueFiles, dismissTask, clearFinished, pauseTask, resumeTask, cancelTask };
+  // Public share links: plain files into one folder. Same name in the folder uploads a new version.
+  const enqueuePublicFiles = (
+    files: File[],
+    ctx: { token: string; shareId: string; folderId: string; existing: FileItem[]; onFinished: () => void }
+  ) => {
+    if (files.length === 0) return;
+    const taskIds = files.map(() => {
+      taskCounter += 1;
+      return `upload-${taskCounter}`;
+    });
+    setTasks((prev) => [
+      ...prev,
+      ...files.map((file, i) => ({ id: taskIds[i], fileName: file.name, progress: 0, status: "pending" as const })),
+    ]);
+
+    const jobs = files.map((file, i) => ({ file, taskId: taskIds[i] }));
+    runPool(jobs, UPLOAD_CONCURRENCY, async ({ file, taskId }) => {
+      if (cancelledPending.delete(taskId)) return;
+      updateTask(taskId, { status: "uploading" });
+      try {
+        const fileName = sanitizeName(file.name) || file.name;
+        const base = {
+          folder_id: ctx.folderId,
+          shared_folder_id: null,
+          file_name: fileName,
+          file_info: buildAnonymousCreationInfo(ctx.shareId, ctx.folderId),
+          file_type: fileTypeOf(file),
+          expected_file_size: file.size,
+        };
+        const existing = ctx.existing.find((f) => !f.isFolder && f.name === fileName);
+        let fileId: string | null = null;
+        let fileVersion = 1;
+        if (existing) {
+          fileId = existing.fileId ?? existing.id;
+          const info = await getPublicFileInfo(ctx.token, { ...base, file_id: fileId, file_version: 1 });
+          fileVersion = Math.max(0, ...info.available_versions) + 1;
+        }
+
+        const session = await requestPublicFileUpload(ctx.token, { ...base, file_id: fileId, file_version: fileVersion });
+        if (cancelledPending.delete(taskId)) return;
+
+        const handle = uploadClient.startUpload(
+          file,
+          session,
+          (pct) => updateTask(taskId, { progress: pct }),
+          (status) => updateTask(taskId, { status })
+        );
+        activeHandles.set(taskId, handle);
+        try {
+          await handle.promise;
+        } finally {
+          activeHandles.delete(taskId);
+        }
+        updateTask(taskId, { status: "done", progress: 100 });
+        setTimeout(() => setTasks((prev) => prev.filter((t) => t.id !== taskId)), 4000);
+      } catch (err) {
+        updateTask(taskId, { status: "error", error: err instanceof Error ? err.message : "Upload failed" });
+      }
+    }).finally(() => {
+      // Again shortly after, for the storage server's upload callback.
+      ctx.onFinished();
+      setTimeout(ctx.onFinished, 2500);
+    });
+  };
+
+  return { tasks, enqueueFiles, enqueuePublicFiles, dismissTask, clearFinished, pauseTask, resumeTask, cancelTask };
 };

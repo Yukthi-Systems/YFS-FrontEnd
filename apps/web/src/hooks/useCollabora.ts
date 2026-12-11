@@ -16,7 +16,9 @@
  */
 
 import { useRef } from "react";
-import { getFileBasicInfo, type FileWopiRequest } from "@yfs/service";
+import { useAtomValue } from "jotai";
+import { getFileBasicInfo, getPublicFileInfo, requestPublicWopiSession, type FileWopiRequest } from "@yfs/service";
+import { publicSessionTokenAtom } from "../atoms/publicShare";
 import { useAuth } from "./useAuth";
 import { useFileSystem } from "./useFileSystem";
 import { collaboraClient, resolveCollaboraAction, buildCollaboraActionUrl } from "../services/collaboraClient";
@@ -37,6 +39,7 @@ export interface CollaboraEditorSession {
 export function useCollabora() {
   const { token, refreshAccessToken } = useAuth();
   const { getSharedFolderId } = useFileSystem();
+  const publicToken = useAtomValue(publicSessionTokenAtom);
 
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -44,7 +47,7 @@ export function useCollabora() {
   const buildRequest = (item: FileItem, version: number): FileWopiRequest => ({
     folder_id: item.parentId ?? ROOT_FOLDER_ID,
     file_id: item.fileId!,
-    shared_folder_id: getSharedFolderId(item.parentId),
+    shared_folder_id: publicToken ? null : getSharedFolderId(item.parentId),
     file_name: item.name,
     file_info: item.resourceInfo ?? {},
     file_type: DEFAULT_MIME,
@@ -56,7 +59,8 @@ export function useCollabora() {
   const resolveLatestVersion = async (item: FileItem): Promise<number> => {
     const local = item.version ?? 1;
     try {
-      const info = await getFileBasicInfo(tokenRef.current ?? "", buildRequest(item, 1));
+      const req = buildRequest(item, 1);
+      const info = publicToken ? await getPublicFileInfo(publicToken, req) : await getFileBasicInfo(tokenRef.current ?? "", req);
       return info.available_versions.length ? Math.max(...info.available_versions) : local;
     } catch {
       return local;
@@ -64,7 +68,9 @@ export function useCollabora() {
   };
 
   const requestWopi = (request: FileWopiRequest, toWrite: boolean) =>
-    withAuthRetry(tokenRef.current, refreshAccessToken, (tk) => collaboraClient.requestSession(tk, request, toWrite));
+    publicToken
+      ? requestPublicWopiSession(publicToken, request, toWrite)
+      : withAuthRetry(tokenRef.current, refreshAccessToken, (tk) => collaboraClient.requestSession(tk, request, toWrite));
 
   // pinnedVersion opens that exact version (version history) instead of the latest.
   const getEditorSession = async (

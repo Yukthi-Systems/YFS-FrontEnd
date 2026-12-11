@@ -20,7 +20,9 @@ import { getDefaultStore, useAtomValue } from "jotai";
 import { useRef } from "react";
 import {
   getFileBasicInfo,
+  getPublicFileInfo,
   requestFolderArchive,
+  requestPublicFileDownload,
   type ArchiveCompletedEvent,
   type ArchiveExportType,
   type ArchiveProgressEvent,
@@ -28,6 +30,7 @@ import {
   type FileDownloadRequest,
 } from "@yfs/service";
 import { archiveJobsAtom, type ArchiveJob } from "../atoms/archiveJobs";
+import { publicSessionTokenAtom } from "../atoms/publicShare";
 import { isServerId } from "../services/fileSystemStore";
 import { showToast } from "../atoms/toast";
 import { shortName } from "../utils/format";
@@ -44,10 +47,28 @@ const DEFAULT_MIME = "application/octet-stream";
 // Served inline by YFS-Files-Api, so these need a blob download; other types download via plain navigation.
 const INLINE_FORCED_TYPES = new Set<FileItem["type"]>(["image", "video", "audio", "pdf"]);
 
+export const saveBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
+// Inline-forced types would just display in a hidden iframe, so save their bytes instead.
+export const saveFromSession = async (session: DownloadSession, item: FileItem) => {
+  if (INLINE_FORCED_TYPES.has(item.type)) saveBlob(await downloadClient.fetchBytes(session), item.name);
+  else saveFromUrl(session.url);
+};
+
 // Server files go through a download session; local-only files fall back to the blob cache.
 export function useDownload() {
   const { token, refreshAccessToken } = useAuth();
   const { getSharedFolderId } = useFileSystem();
+  const publicToken = useAtomValue(publicSessionTokenAtom);
 
   // Read the live token; batch downloads outlast a render.
   const tokenRef = useRef(token);
@@ -56,7 +77,7 @@ export function useDownload() {
   const buildRequest = (item: FileItem, versionOverride?: number): FileDownloadRequest => ({
     folder_id: item.parentId ?? ROOT_FOLDER_ID,
     file_id: item.fileId!,
-    shared_folder_id: getSharedFolderId(item.parentId),
+    shared_folder_id: publicToken ? null : getSharedFolderId(item.parentId),
     file_name: item.name,
     file_info: item.resourceInfo ?? {},
     file_type: DEFAULT_MIME,
@@ -68,7 +89,8 @@ export function useDownload() {
   const resolveLatestVersion = async (item: FileItem): Promise<number> => {
     if (!item.fileId || !item.parentId) return item.version ?? 1;
     try {
-      const info = await getFileBasicInfo(tokenRef.current ?? "", buildRequest(item, 1));
+      const req = buildRequest(item, 1);
+      const info = publicToken ? await getPublicFileInfo(publicToken, req) : await getFileBasicInfo(tokenRef.current ?? "", req);
       return info.available_versions.length ? Math.max(...info.available_versions) : (item.version ?? 1);
     } catch {
       return item.version ?? 1;
@@ -76,7 +98,9 @@ export function useDownload() {
   };
 
   const requestSession = (request: FileDownloadRequest): Promise<DownloadSession> =>
-    withAuthRetry(tokenRef.current, refreshAccessToken, (tk) => downloadClient.requestSession(tk, request));
+    publicToken
+      ? requestPublicFileDownload(publicToken, request)
+      : withAuthRetry(tokenRef.current, refreshAccessToken, (tk) => downloadClient.requestSession(tk, request));
 
   const getStreamUrl = async (item: FileItem): Promise<string | null> => {
     if (item.blobUrl) return item.blobUrl;
@@ -99,17 +123,6 @@ export function useDownload() {
 
     const session = await requestSession(buildRequest(item));
     return downloadClient.fetchBytes(session);
-  };
-
-  const saveBlob = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   const downloadFile = async (item: FileItem): Promise<boolean> => {
@@ -145,9 +158,7 @@ export function useDownload() {
     if (item.isFolder) return false;
     if (item.fileId && (item.origin === "server" || item.origin === "shared")) {
       const session = await requestSession(buildRequest(item, await resolveLatestVersion(item)));
-      // Inline-forced types would just display in the iframe, so save their bytes instead.
-      if (INLINE_FORCED_TYPES.has(item.type)) saveBlob(await downloadClient.fetchBytes(session), item.name);
-      else saveFromUrl(session.url);
+      await saveFromSession(session, item);
       return true;
     }
     const blob = await fetchBlob(item);

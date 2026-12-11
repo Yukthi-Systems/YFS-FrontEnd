@@ -20,21 +20,35 @@ import {
   createPublicFolder,
   createPublicSession,
   editPublicFolder,
+  deletePublicFile,
+  deletePublicFileVersion,
   generatePublicSessionOtp,
   getPublicSession,
   listPublicFolderChildren,
+  movePublicFile,
   movePublicFolder,
   PAGE_SIZE,
   publicLogout,
   validatePublicSessionOtp,
   validatePublicSessionPassword,
+  type FileDownloadRequest,
   type OtpType,
 } from "@yfs/service";
+import { useSetAtom } from "jotai";
+import { publicSessionTokenAtom } from "../atoms/publicShare";
+import { useDownload } from "./useDownload";
+import type { FileItem } from "../types/file";
 
 const folderKey = (token: string, folderId: string | null) => ["publicFolder", token, folderId] as const;
 
-// A mutation, not a query: each call mints a new session.
-export const useCreatePublicSession = () => useMutation({ mutationFn: (shareId: string) => createPublicSession(shareId) });
+// A mutation, not a query: each call mints a new session. The token goes in an atom for the shared viewers.
+export const useCreatePublicSession = () => {
+  const setPublicToken = useSetAtom(publicSessionTokenAtom);
+  return useMutation({
+    mutationFn: (shareId: string) => createPublicSession(shareId),
+    onSuccess: (session) => setPublicToken(session.public_session_token),
+  });
+};
 
 export const useValidatePublicPassword = () =>
   useMutation({
@@ -102,3 +116,55 @@ export const useMovePublicFolder = (token: string) => {
 };
 
 export const usePublicLogout = () => useMutation({ mutationFn: (token: string) => publicLogout(token) });
+
+const publicFileRequest = (item: FileItem, version: number): FileDownloadRequest => ({
+  folder_id: item.parentId ?? "",
+  file_id: item.fileId ?? item.id,
+  shared_folder_id: null,
+  file_name: item.name,
+  file_info: item.resourceInfo ?? {},
+  file_type: "application/octet-stream",
+  file_version: version,
+  expected_file_size: item.size,
+});
+
+// useDownload switches to /share/public/files while publicSessionTokenAtom is set.
+export const useDownloadPublicFile = () => {
+  const { saveFile } = useDownload();
+  return useMutation({ mutationFn: (item: FileItem) => saveFile(item) });
+};
+
+const useInvalidatePublicFiles = (token: string) => {
+  const queryClient = useQueryClient();
+  return (item: FileItem) => {
+    queryClient.invalidateQueries({ queryKey: ["publicFolder", token] });
+    queryClient.invalidateQueries({ queryKey: ["fileInfo", item.id] });
+  };
+};
+
+export const useDeletePublicFile = (token: string) => {
+  const invalidate = useInvalidatePublicFiles(token);
+  return useMutation({
+    mutationFn: (item: FileItem) => deletePublicFile(token, publicFileRequest(item, item.version ?? 1)),
+    onSuccess: (_, item) => invalidate(item),
+  });
+};
+
+export const useDeletePublicFileVersion = (token: string) => {
+  const invalidate = useInvalidatePublicFiles(token);
+  return useMutation({
+    mutationFn: (vars: { item: FileItem; version: number }) => deletePublicFileVersion(token, publicFileRequest(vars.item, vars.version)),
+    onSuccess: (_, vars) => invalidate(vars.item),
+  });
+};
+
+export const useMovePublicFile = (token: string) => {
+  const invalidate = useInvalidatePublicFiles(token);
+  return useMutation({
+    mutationFn: (vars: { item: FileItem; destinationFolderId: string }) =>
+      movePublicFile(token, vars.destinationFolderId, publicFileRequest(vars.item, vars.item.version ?? 1)),
+    onSuccess: (_, vars) => invalidate(vars.item),
+  });
+};
+
+export const useRefreshPublicFolders = (token: string) => useInvalidatePublicFolders(token);

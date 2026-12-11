@@ -15,28 +15,35 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import { AlertCircle, FolderInput, FolderOpen, Info, Pencil, X, Loader2 } from "lucide-react";
+import { AlertCircle, Download, Eye, FolderInput, FolderOpen, History, Info, Pencil, Trash2, X, Loader2 } from "lucide-react";
 import type { FileItem } from "../../types/file";
 import { formatBytes, formatDate, isItemFailed, isItemProcessing } from "../../utils/format";
 import { CompactPreview, InfoRow, KIND_LABEL } from "../files/DetailsDrawer";
 
-// DetailsDrawer for public share visitors; there's no public preview, download or delete.
+const secondaryButton =
+  "w-full py-2 bg-transparent border border-border-main text-text-heading font-semibold rounded-xl hover:bg-code-bg cursor-pointer transition text-xs flex items-center justify-center gap-1.5";
+
+// DetailsDrawer for public share visitors; each action shows only when its handler is passed.
 export function SharedDetailsPanel({
   item,
-  canEdit,
-  canMove,
+  downloading,
   onClose,
-  onOpenFolder,
+  onOpen,
+  onDownload,
+  onVersions,
   onRename,
   onMove,
+  onDelete,
 }: {
   item: FileItem;
-  canEdit: boolean;
-  canMove: boolean;
+  downloading: boolean;
   onClose: () => void;
-  onOpenFolder: () => void;
-  onRename: () => void;
-  onMove: () => void;
+  onOpen?: () => void;
+  onDownload?: () => void;
+  onVersions?: () => void;
+  onRename?: () => void;
+  onMove?: () => void;
+  onDelete?: () => void;
 }) {
   return (
     <aside
@@ -89,34 +96,43 @@ export function SharedDetailsPanel({
         </div>
 
         <div className="flex flex-col gap-2 mt-2">
-          {item.isFolder && (
+          {onOpen && (
             <button
-              onClick={onOpenFolder}
+              onClick={onOpen}
               className="flex items-center justify-center gap-2 w-full py-2 bg-accent text-white font-semibold rounded-xl hover:shadow-md cursor-pointer transition-all"
             >
-              <FolderOpen className="w-4 h-4" /> Open
+              {item.isFolder ? <FolderOpen className="w-4 h-4" /> : <Eye className="w-4 h-4" />} Open
             </button>
           )}
-          {item.isFolder && canEdit && (
-            <button
-              onClick={onRename}
-              className="w-full py-2 bg-transparent border border-border-main text-text-heading font-semibold rounded-xl hover:bg-code-bg cursor-pointer transition text-xs flex items-center justify-center gap-1.5"
-            >
+          {onDownload && (
+            <button onClick={onDownload} disabled={downloading} className={`${secondaryButton} disabled:opacity-60`}>
+              {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Download
+            </button>
+          )}
+          {onVersions && (
+            <button onClick={onVersions} className={secondaryButton}>
+              <History className="w-3.5 h-3.5" /> Version history
+            </button>
+          )}
+          {onRename && (
+            <button onClick={onRename} className={secondaryButton}>
               <Pencil className="w-3.5 h-3.5" /> Rename
             </button>
           )}
-          {item.isFolder && canMove && (
-            <button
-              onClick={onMove}
-              className="w-full py-2 bg-transparent border border-border-main text-text-heading font-semibold rounded-xl hover:bg-code-bg cursor-pointer transition text-xs flex items-center justify-center gap-1.5"
-            >
+          {onMove && (
+            <button onClick={onMove} className={secondaryButton}>
               <FolderInput className="w-3.5 h-3.5" /> Move…
             </button>
           )}
-          {!item.isFolder && (
+          {onDelete && (
+            <button onClick={onDelete} className={`${secondaryButton} text-red-500 border-red-500/40 hover:bg-red-500/10`}>
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          )}
+          {!item.isFolder && !onOpen && !onDownload && (
             <div className="flex gap-2 items-start bg-code-bg border border-border-main text-text-main p-2.5 rounded-xl text-[11px] leading-normal">
               <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-60" />
-              <span>Opening and downloading files from a shared link isn&apos;t available yet.</span>
+              <span>This share doesn&apos;t let you open or download files.</span>
             </div>
           )}
         </div>

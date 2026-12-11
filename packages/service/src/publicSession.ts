@@ -16,6 +16,17 @@
  */
 
 import { apiRequest } from "./apiClient";
+import { firstDownloadSession, toWopiSession } from "./files";
+import type {
+  DownloadSession,
+  FileBasicInfo,
+  FileDownloadRequest,
+  RawDownloadSessions,
+  RawWopiSession,
+  FileUploadRequest,
+  UploadSession,
+  WopiSession,
+} from "./files";
 import { PAGE_SIZE } from "./types";
 import type { BackendResource, InternalSharePermissions, PageQuery } from "./types";
 
@@ -213,4 +224,87 @@ export const movePublicFolder = async (
       shared_folder_id: null,
     }),
   });
+};
+
+// POST /share/public/files/get-info — needs can_preview or can_download. shared_folder_id stays null.
+export const getPublicFileInfo = async (publicSessionToken: string, req: FileDownloadRequest): Promise<FileBasicInfo> => {
+  const { data } = await apiRequest<FileBasicInfo>("/share/public/files/get-info", {
+    method: "POST",
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+  return data;
+};
+
+// POST /share/public/files/download — needs can_preview or can_download. Folder shares only for now (backend rejects file shares).
+export const requestPublicFileDownload = async (
+  publicSessionToken: string,
+  req: FileDownloadRequest
+): Promise<DownloadSession> => {
+  const { data } = await apiRequest<RawDownloadSessions>("/share/public/files/download", {
+    method: "POST",
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+  return firstDownloadSession(data);
+};
+
+// DELETE /share/public/files/delete/version — needs can_delete, folder shares only, version > 1.
+export const deletePublicFileVersion = async (publicSessionToken: string, req: FileDownloadRequest): Promise<void> => {
+  await apiRequest("/share/public/files/delete/version", {
+    method: "DELETE",
+    parseJson: false,
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+};
+
+// DELETE /share/public/files/delete/file — every version; needs can_delete, folder shares only.
+export const deletePublicFile = async (publicSessionToken: string, req: FileDownloadRequest): Promise<void> => {
+  await apiRequest("/share/public/files/delete/file", {
+    method: "DELETE",
+    parseJson: false,
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+};
+
+// PUT /share/public/files/move/{destination_folder_id} — needs can_update or can_create; both folders inside the share.
+export const movePublicFile = async (
+  publicSessionToken: string,
+  destinationFolderId: string,
+  req: FileDownloadRequest
+): Promise<void> => {
+  await apiRequest(`/share/public/files/move/${destinationFolderId}`, {
+    method: "PUT",
+    parseJson: false,
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+};
+
+// POST /share/public/files/wopi/session/create/{to_write} — writing needs can_create or can_update; folder shares only.
+export const requestPublicWopiSession = async (
+  publicSessionToken: string,
+  req: FileDownloadRequest,
+  toWrite: boolean
+): Promise<WopiSession> => {
+  const { data } = await apiRequest<RawWopiSession>(`/share/public/files/wopi/session/create/${toWrite}`, {
+    method: "POST",
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+  return toWopiSession(data);
+};
+
+// POST /share/public/files/upload — needs can_create, folder shares only. One file per call; the response is an array of one.
+export const requestPublicFileUpload = async (publicSessionToken: string, req: FileUploadRequest): Promise<UploadSession> => {
+  const { data } = await apiRequest<UploadSession[]>("/share/public/files/upload", {
+    method: "POST",
+    headers: { [PUBLIC_HEADER]: publicSessionToken },
+    body: JSON.stringify(req),
+  });
+  const session = data?.[0];
+  if (!session) throw new Error("Upload session response was empty");
+  return session;
 };

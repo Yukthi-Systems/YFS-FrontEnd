@@ -15,13 +15,16 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  Download,
+  Eye,
   FileWarning,
   FolderInput,
   FolderOpen,
   FolderPlus,
+  History,
   Info,
   Loader2,
   Lock,
@@ -32,23 +35,33 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Trash2,
+  Upload,
   File as FileIcon,
 } from "lucide-react";
-import type { BackendResource, OtpType, PublicSession } from "@yfs/service";
+import type { BackendResource, InternalSharePermissions, OtpType, PublicSession } from "@yfs/service";
 import type { FileItem, GridSize, SortField, SortOrder, ViewMode } from "../../types/file";
 import { categorizeByName } from "../../utils/fileType";
 import { shortName } from "../../utils/format";
 import { useFileSelection } from "../../hooks/useFileSelection";
 import { useInfiniteScroll } from "../../hooks/useInfiniteScroll";
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { useVersionHistory } from "../../hooks/useVersionHistory";
+import { useUploadQueue } from "../../hooks/useUploadQueue";
+import { UploadTray } from "../upload/UploadTray";
 import {
   useCreatePublicFolder,
   useCreatePublicSession,
+  useDeletePublicFile,
+  useDeletePublicFileVersion,
+  useDownloadPublicFile,
   useGeneratePublicOtp,
+  useMovePublicFile,
   useMovePublicFolder,
   usePublicFolderChildren,
   usePublicLogout,
   usePublicSessionInfo,
+  useRefreshPublicFolders,
   useRenamePublicFolder,
   useValidatePublicOtp,
   useValidatePublicPassword,
@@ -65,6 +78,9 @@ import { EmptyState } from "../common/EmptyState";
 import { ToastContainer } from "../common/ToastContainer";
 import { CreateFolderModal } from "../modals/CreateFolderModal";
 import { RenameModal } from "../modals/RenameModal";
+import { ConfirmModal } from "../modals/ConfirmModal";
+import { VersionHistoryModal } from "../modals/VersionHistoryModal";
+import { ViewerModal } from "../viewers/ViewerModal";
 import { PhoneInput } from "../common/PhoneInput";
 import { ShareAccessBadge, ShareNoteBanner } from "./ShareAccessBadge";
 import { SharedDetailsPanel } from "./SharedDetailsPanel";
@@ -79,6 +95,14 @@ const VIEW_KEY = "yfs_share_view";
 const GRID_SIZE_KEY = "yfs_share_grid_size";
 const ROOT_NAME = "Shared folder";
 const FILE_UNAVAILABLE = "Opening and downloading files from a shared link isn't available yet.";
+const NO_FILE_ACCESS = "This share doesn't let you open or download files.";
+
+interface PendingConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
 // The OTP itself is valid server-side for 5 minutes (see routes/auth.rs
 // public_session_generate_otp), but "Resend code" stays disabled for its own separate
 // 3-minute cooldown regardless of that — not a real expiry check, just paced re-sends.
@@ -139,7 +163,15 @@ const mapPublicResource = (r: BackendResource): FileItem => {
   };
   if (r.is_resource_folder) return { ...base, isFolder: true, type: "folder" };
   const { type, extension } = categorizeByName(r.resource_name);
-  return { ...base, isFolder: false, type, extension };
+  return {
+    ...base,
+    isFolder: false,
+    type,
+    extension,
+    fileId: r.resource_id,
+    resourceInfo: r.resource_info ?? undefined,
+    isLocked: !!r.is_locked,
+  };
 };
 
 // Folders first, like the signed-in listing.
@@ -533,7 +565,7 @@ function SharedFolderBrowser({
   token: string;
   shareId: string;
   rootId: string;
-  permissions: { can_create: boolean; can_update: boolean };
+  permissions: InternalSharePermissions;
   header: React.ReactNode;
   note: string | null;
   onExit: () => void;
@@ -563,17 +595,31 @@ function SharedFolderBrowser({
   const [contextMenuId, setContextMenuId] = useState<string | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
-  const [moveTarget, setMoveTarget] = useState<{ id: string; name: string; parentId: string } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<{ item: FileItem; parentId: string } | null>(null);
+  const [viewerItem, setViewerItem] = useState<FileItem | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
 
   const canCreate = permissions.can_create;
   const canEdit = permissions.can_update;
   const canMove = permissions.can_update && permissions.can_create;
+  const canMoveFile = permissions.can_update || permissions.can_create;
+  const canDownload = permissions.can_download;
+  // The backend serves file bytes (and get-info) for either flag.
+  const canPreview = permissions.can_preview || permissions.can_download;
+  const canDelete = permissions.can_delete;
 
   const folderQuery = usePublicFolderChildren(token, currentFolderId);
   const createFolder = useCreatePublicFolder(token, shareId);
   const renameFolder = useRenamePublicFolder(token);
   const moveFolder = useMovePublicFolder(token);
+  const downloadFile = useDownloadPublicFile();
+  const deleteFile = useDeletePublicFile(token);
+  const deleteVersion = useDeletePublicFileVersion(token);
+  const moveFile = useMovePublicFile(token);
+  const refreshFolders = useRefreshPublicFolders(token);
+  const { enqueuePublicFiles } = useUploadQueue();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const rows = useMemo(() => folderQuery.data?.pages.flat() ?? [], [folderQuery.data]);
   const items = useMemo(() => sortItems(rows.map(mapPublicResource), sortField, sortOrder), [rows, sortField, sortOrder]);
@@ -593,9 +639,11 @@ function SharedFolderBrowser({
     listItems: items,
     onOpenItem: (item) => {
       if (item.isFolder) openFolder(item);
-      else showToast(FILE_UNAVAILABLE, "info");
+      else openFile(item);
     },
   });
+
+  const versionHistory = useVersionHistory({ files: items, showToast, closeContextMenu: () => setContextMenuId(null) });
 
   useEffect(() => {
     selection.resetSelection();
@@ -610,6 +658,70 @@ function SharedFolderBrowser({
     selection.clearSelection();
   };
 
+  function openFile(item: FileItem) {
+    setContextMenuId(null);
+    if (canPreview) setViewerItem(item);
+    else showToast(NO_FILE_ACCESS, "info");
+  }
+
+  const closeViewer = () => {
+    setViewerItem(null);
+    // Collabora saves add versions server-side.
+    refreshFolders();
+  };
+
+  const startDownload = (item: FileItem) => {
+    setContextMenuId(null);
+    downloadFile.mutate(item, {
+      onError: (err) => showToast(errorMessage(err, `Couldn't download "${shortName(item.name)}"`), "error"),
+    });
+  };
+
+  const removeFile = (item: FileItem) =>
+    deleteFile.mutate(item, {
+      onSuccess: () => {
+        if (selection.selectedItemId === item.id) selection.clearSelection();
+        showToast(`Deleted "${shortName(item.name)}"`, "success");
+      },
+      onError: (err) => showToast(errorMessage(err, `Couldn't delete "${shortName(item.name)}"`), "error"),
+    });
+
+  const requestDelete = (item: FileItem) => {
+    setContextMenuId(null);
+    setPendingConfirm({
+      title: "Delete File",
+      description: `This permanently deletes "${item.name}" and all its versions. This action cannot be undone.`,
+      confirmLabel: "Delete File",
+      onConfirm: () => removeFile(item),
+    });
+  };
+
+  const requestDeleteVersion = (item: FileItem, version: number, isOnlyVersion: boolean) =>
+    setPendingConfirm({
+      title: isOnlyVersion ? "Delete File" : "Delete Version",
+      description: isOnlyVersion
+        ? `Version ${version} is the only version of "${item.name}" — deleting it permanently deletes the file. This action cannot be undone.`
+        : `This will permanently delete version ${version} of "${item.name}". This action cannot be undone.`,
+      confirmLabel: isOnlyVersion ? "Delete File" : "Delete Version",
+      onConfirm: () => {
+        if (isOnlyVersion) {
+          versionHistory.closeVersionHistory();
+          removeFile(item);
+          return;
+        }
+        deleteVersion.mutate(
+          { item, version },
+          {
+            onSuccess: () => showToast(`Deleted version ${version}`, "success"),
+            onError: (err) => showToast(errorMessage(err, `Couldn't delete version ${version}`), "error"),
+          }
+        );
+      },
+    });
+
+  const uploadFiles = (files: FileList) =>
+    enqueuePublicFiles(Array.from(files), { token, shareId, folderId: currentFolderId, existing: items, onFinished: refreshFolders });
+
   const startRename = (item: FileItem) => {
     setContextMenuId(null);
     setRenameTarget({ id: item.id, name: item.name });
@@ -617,7 +729,7 @@ function SharedFolderBrowser({
   const startMove = (item: FileItem) => {
     setContextMenuId(null);
     selection.resetSelection();
-    setMoveTarget({ id: item.id, name: item.name, parentId: currentFolderId });
+    setMoveTarget({ item, parentId: item.parentId ?? currentFolderId });
   };
 
   const submitCreateFolder = (name: string) => {
@@ -648,24 +760,24 @@ function SharedFolderBrowser({
     );
   };
 
-  // Can't drop a folder into itself, a folder inside it, or where it already is.
+  // Can't drop a folder into itself, a folder inside it, or anything where it already is.
   const moveBlocked =
     !!moveTarget &&
-    (currentFolderId === moveTarget.parentId || currentFolderId === moveTarget.id || path.some((c) => c.id === moveTarget.id));
+    (currentFolderId === moveTarget.parentId || currentFolderId === moveTarget.item.id || path.some((c) => c.id === moveTarget.item.id));
+  const movePending = moveFolder.isPending || moveFile.isPending;
   const moveHere = () => {
     if (!moveTarget || moveBlocked) return;
-    const { id, name } = moveTarget;
+    const { item } = moveTarget;
     const destination = path.length ? path[path.length - 1].name : ROOT_NAME;
-    moveFolder.mutate(
-      { id, newParentId: currentFolderId },
-      {
-        onSuccess: () => {
-          setMoveTarget(null);
-          showToast(`Moved "${shortName(name)}" to "${shortName(destination)}"`, "success");
-        },
-        onError: (err) => showToast(errorMessage(err, "Couldn't move the folder"), "error"),
-      }
-    );
+    const callbacks = {
+      onSuccess: () => {
+        setMoveTarget(null);
+        showToast(`Moved "${shortName(item.name)}" to "${shortName(destination)}"`, "success");
+      },
+      onError: (err: Error) => showToast(errorMessage(err, `Couldn't move "${shortName(item.name)}"`), "error"),
+    };
+    if (item.isFolder) moveFolder.mutate({ id: item.id, newParentId: currentFolderId }, callbacks);
+    else moveFile.mutate({ item: { ...item, parentId: moveTarget.parentId }, destinationFolderId: currentFolderId }, callbacks);
   };
 
   const menuItemClass =
@@ -695,10 +807,38 @@ function SharedFolderBrowser({
           )}
         </>
       ) : (
-        <div className="flex items-start gap-2 px-3 py-2 text-[11px] leading-normal text-text-main">
-          <Info className="w-3.5 h-3.5 shrink-0 mt-px opacity-60" />
-          <span>{FILE_UNAVAILABLE}</span>
-        </div>
+        <>
+          {canPreview ? (
+            <button className={menuItemClass} onClick={() => openFile(item)}>
+              <Eye className="w-3.5 h-3.5" /> Open
+            </button>
+          ) : (
+            <div className="flex items-start gap-2 px-3 py-2 text-[11px] leading-normal text-text-main">
+              <Info className="w-3.5 h-3.5 shrink-0 mt-px opacity-60" />
+              <span>{NO_FILE_ACCESS}</span>
+            </div>
+          )}
+          {canDownload && (
+            <button className={menuItemClass} onClick={() => startDownload(item)}>
+              <Download className="w-3.5 h-3.5" /> Download
+            </button>
+          )}
+          {canPreview && (
+            <button className={menuItemClass} onClick={() => versionHistory.openVersionHistory(item)}>
+              <History className="w-3.5 h-3.5" /> Version history
+            </button>
+          )}
+          {canMoveFile && (
+            <button className={menuItemClass} onClick={() => startMove(item)}>
+              <FolderInput className="w-3.5 h-3.5" /> Move to…
+            </button>
+          )}
+          {canDelete && (
+            <button className={`${menuItemClass} text-red-500 hover:text-red-500`} onClick={() => requestDelete(item)}>
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          )}
+        </>
       )}
     </div>
   );
@@ -769,7 +909,7 @@ function SharedFolderBrowser({
               <SelectionPill
                 label={
                   <span className="truncate max-w-56">
-                    Moving “{moveTarget.name}” — open the destination
+                    Moving “{moveTarget.item.name}” — open the destination
                   </span>
                 }
                 onClear={() => setMoveTarget(null)}
@@ -777,11 +917,11 @@ function SharedFolderBrowser({
                 <button
                   type="button"
                   onClick={moveHere}
-                  disabled={moveBlocked || moveFolder.isPending}
+                  disabled={moveBlocked || movePending}
                   title={moveBlocked ? "Open a different folder to move it there" : undefined}
                   className={pillActionClass}
                 >
-                  {moveFolder.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" /> : <FolderInput className="w-3.5 h-3.5 text-accent" />}
+                  {movePending ? <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" /> : <FolderInput className="w-3.5 h-3.5 text-accent" />}
                   <span>Move here</span>
                 </button>
               </SelectionPill>
@@ -791,6 +931,14 @@ function SharedFolderBrowser({
               )
             )}
 
+            {canCreate && (
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-code-bg border border-border-main text-text-heading rounded-full text-xs font-semibold cursor-pointer hover:bg-border-main transition shrink-0"
+              >
+                <Upload className="w-3.5 h-3.5" /> Upload
+              </button>
+            )}
             {canCreate && (
               <button
                 onClick={() => setCreatingFolder(true)}
@@ -832,7 +980,7 @@ function SharedFolderBrowser({
           ) : items.length === 0 ? (
             <EmptyState
               title="This folder is empty"
-              description={canCreate ? 'Nothing here yet. Use "New folder" to add one.' : "Nothing has been added to this folder yet."}
+              description={canCreate ? 'Nothing here yet. Use "Upload" or "New folder" to add something.' : "Nothing has been added to this folder yet."}
             />
           ) : viewMode === "list" ? (
             <FileListTable
@@ -861,22 +1009,93 @@ function SharedFolderBrowser({
         {selectedItem && (
           <SharedDetailsPanel
             item={selectedItem}
-            canEdit={canEdit}
-            canMove={canMove}
+            downloading={downloadFile.isPending}
             onClose={selection.clearSelection}
-            onOpenFolder={() => {
-              openFolder(selectedItem);
-              selection.clearSelection();
-            }}
-            onRename={() => startRename(selectedItem)}
-            onMove={() => startMove(selectedItem)}
+            onOpen={
+              selectedItem.isFolder
+                ? () => {
+                    openFolder(selectedItem);
+                    selection.clearSelection();
+                  }
+                : canPreview
+                  ? () => openFile(selectedItem)
+                  : undefined
+            }
+            onDownload={!selectedItem.isFolder && canDownload ? () => startDownload(selectedItem) : undefined}
+            onVersions={!selectedItem.isFolder && canPreview ? () => versionHistory.openVersionHistory(selectedItem) : undefined}
+            onRename={selectedItem.isFolder && canEdit ? () => startRename(selectedItem) : undefined}
+            onMove={(selectedItem.isFolder ? canMove : canMoveFile) ? () => startMove(selectedItem) : undefined}
+            onDelete={!selectedItem.isFolder && canDelete ? () => requestDelete(selectedItem) : undefined}
           />
         )}
       </div>
 
       {creatingFolder && <CreateFolderModal onCancel={() => setCreatingFolder(false)} onCreate={submitCreateFolder} />}
       {renameTarget && <RenameModal currentName={renameTarget.name} onCancel={() => setRenameTarget(null)} onRename={submitRename} />}
+      {viewerItem && (
+        <ViewerModal
+          item={viewerItem}
+          siblings={items}
+          onClose={closeViewer}
+          onNavigate={setViewerItem}
+          onDownload={startDownload}
+          onSaveContent={noop}
+          permissions={permissions}
+        />
+      )}
+      {versionHistory.item && !versionHistory.viewingItem && (
+        <VersionHistoryModal
+          item={versionHistory.item}
+          latestVersion={versionHistory.latestVersion}
+          olderVersions={versionHistory.olderVersions}
+          loading={versionHistory.isLoadingVersions}
+          onClose={versionHistory.closeVersionHistory}
+          onViewVersion={versionHistory.handleViewVersion}
+          onDownloadVersion={versionHistory.handleDownloadVersion}
+          onDeleteVersion={(v) =>
+            requestDeleteVersion(versionHistory.item!, v, v === versionHistory.latestVersion && versionHistory.olderVersions.length === 0)
+          }
+          permissions={permissions}
+        />
+      )}
+      {versionHistory.viewingItem && (
+        <ViewerModal
+          item={versionHistory.viewingItem}
+          siblings={[versionHistory.viewingItem]}
+          onClose={versionHistory.closeVersionViewer}
+          onNavigate={noop}
+          onDownload={() => versionHistory.handleDownloadVersion(versionHistory.viewingVersion!)}
+          onSaveContent={noop}
+          permissions={permissions}
+          viewingVersion={versionHistory.viewingVersion!}
+        />
+      )}
+      {pendingConfirm && (
+        <ConfirmModal
+          title={pendingConfirm.title}
+          description={pendingConfirm.description}
+          confirmLabel={pendingConfirm.confirmLabel}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            setPendingConfirm(null);
+            pendingConfirm.onConfirm();
+          }}
+        />
+      )}
+      <input
+        type="file"
+        multiple
+        ref={fileInputRef}
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) uploadFiles(e.target.files);
+          e.target.value = "";
+        }}
+        style={{ display: "none" }}
+      />
       <ToastContainer />
+      <div className="fixed bottom-5 right-5 z-[1900] w-full max-w-sm flex flex-col gap-3 max-[480px]:right-3 max-[480px]:left-3 max-[480px]:w-auto">
+        <UploadTray />
+      </div>
     </div>
   );
 }

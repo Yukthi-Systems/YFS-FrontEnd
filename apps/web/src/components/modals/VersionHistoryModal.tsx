@@ -42,6 +42,7 @@ export function VersionHistoryModal({
   permissions?: InternalSharePermissions | null;
 }) {
   const canDelete = !permissions || permissions.can_delete;
+  const canDownload = !permissions || permissions.can_download;
   // With no older versions, deleting the current one deletes the file.
   const isOnlyVersion = !loading && olderVersions.length === 0;
   return (
@@ -102,13 +103,15 @@ export function VersionHistoryModal({
                   >
                     <Eye className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => onDownloadVersion(v)}
-                    className="border-none bg-transparent p-1.5 rounded-full text-text-main hover:bg-code-bg cursor-pointer transition"
-                    title="Download this version"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
+                  {canDownload && (
+                    <button
+                      onClick={() => onDownloadVersion(v)}
+                      className="border-none bg-transparent p-1.5 rounded-full text-text-main hover:bg-code-bg cursor-pointer transition"
+                      title="Download this version"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {canDelete && !isFirstVersion && (
                     <button
                       onClick={() => onDeleteVersion(v)}
