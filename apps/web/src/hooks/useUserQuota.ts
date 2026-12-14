@@ -43,6 +43,18 @@ export function useMyQuota() {
   };
 }
 
+
+export function useFreshQuotaReader() {
+  const { token, refreshAccessToken } = useAuth();
+  const queryClient = useQueryClient();
+  return () =>
+    queryClient.fetchQuery({
+      queryKey: QUOTA_QUERY_KEY,
+      queryFn: () => withAuthRetry(token, refreshAccessToken, (tk) => getMyQuota(tk)),
+      staleTime: 0,
+    });
+}
+
 // PATCH /user/quota/refresh scans every file the user owns, so only fire it on a confirmed click.
 export function useRefreshUserQuota() {
   const { token, refreshAccessToken } = useAuth();

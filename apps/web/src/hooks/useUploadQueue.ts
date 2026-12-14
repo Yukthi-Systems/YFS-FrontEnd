@@ -27,7 +27,8 @@ import {
 import type { FileItem } from "../types/file";
 import { useAuth } from "./useAuth";
 import { useFileSystem } from "./useFileSystem";
-import { useStorageQuota } from "./useUserQuota";
+import { useFreshQuotaReader, useStorageQuota } from "./useUserQuota";
+import { formatSize } from "../utils/format";
 import { categorizeFile, sanitizeName } from "../utils/fileType";
 import { uploadClient, type UploadHandle } from "../services/uploadClient";
 import { withAuthRetry } from "../utils/authRetry";
@@ -52,6 +53,7 @@ const toParentId = (folderId: string): string | null => (folderId === ROOT_FOLDE
 const activeHandles = new Map<string, UploadHandle>();
 // Cancelled before a handle existed; workers check this before starting.
 const cancelledPending = new Set<string>();
+const inFlightBytes = new Map<string, number>();
 let taskCounter = 0;
 
 export const useUploadQueue = () => {
@@ -60,7 +62,8 @@ export const useUploadQueue = () => {
   const [tasks, setTasks] = useAtom(uploadTasksAtom);
 
   // Uploads span renders, so read live context from a ref.
-  const { isFull: storageFull } = useStorageQuota();
+  const { isFull: storageFull, totalBytes: storageTotal, usedBytes: storageUsed } = useStorageQuota();
+  const readFreshQuota = useFreshQuotaReader();
   const ctxRef = useRef({ token, versioningEnabled: !!user?.is_file_versioning_enabled, files, refreshAccessToken, storageFull });
   ctxRef.current = { token, versioningEnabled: !!user?.is_file_versioning_enabled, files, refreshAccessToken, storageFull };
 
@@ -98,6 +101,7 @@ export const useUploadQueue = () => {
   }, []);
 
   const updateTask = (id: string, patch: Partial<UploadTask>) => {
+    if (patch.status === "done" || patch.status === "error") inFlightBytes.delete(id);
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t;
@@ -124,6 +128,7 @@ export const useUploadQueue = () => {
   };
 
   const dismissTask = (id: string) => {
+    inFlightBytes.delete(id);
     const task = tasks.find((t) => t.id === id);
     if (task && (task.status === "uploading" || task.status === "paused" || task.status === "pending")) {
       cancelTask(id);
@@ -259,6 +264,18 @@ export const useUploadQueue = () => {
     return uploadedFileIds;
   };
 
+  // Fresh server usage plus uploads still running, so a stale cache or a second batch can't overshoot.
+  const hasRoomFor = async (bytes: number): Promise<boolean> => {
+    if (!storageTotal) return true;
+    const fresh = await readFreshQuota().catch(() => null);
+    const used = fresh ? fresh.used_storage_bytes : storageUsed;
+    const pending = [...inFlightBytes.values()].reduce((a, b) => a + b, 0);
+    const free = storageTotal - used - pending;
+    if (bytes <= free) return true;
+    showToast(`Not enough storage — ${formatSize(bytes)} selected, ${formatSize(Math.max(0, free))} free`, "error");
+    return false;
+  };
+
   const hasSubfolder = (it: FileWithRelativePath) => it.relativePath.split("/").filter(Boolean).length > 1;
 
   const enqueueFiles = async (items: FileWithRelativePath[], parentId: string | null): Promise<string[]> => {
@@ -295,10 +312,14 @@ export const useUploadQueue = () => {
     }
     if (accepted.length === 0) return [];
 
+    const ownDrive = getSharedFolderId(parentId) === null;
+    if (ownDrive && !(await hasRoomFor(accepted.reduce((sum, it) => sum + it.file.size, 0)))) return [];
+
     const taskIds = accepted.map(() => {
       taskCounter += 1;
       return `upload-${taskCounter}`;
     });
+    if (ownDrive) accepted.forEach((it, i) => inFlightBytes.set(taskIds[i], it.file.size));
     setTasks((prev) => [
       ...prev,
       ...accepted.map((it, i) => ({
