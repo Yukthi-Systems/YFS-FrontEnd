@@ -26,6 +26,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Smartphone,
   Video,
   Volume1,
   Volume2,
@@ -148,6 +149,7 @@ function FullVideoPlayer({
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const isMobile = useIsMobile();
   const [hoverTime, setHoverTime] = useState<number | null>(null);
@@ -264,6 +266,28 @@ function FullVideoPlayer({
     }
   };
 
+  const toggleLandscape = async () => {
+    const container = containerRef.current;
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
+    if (isLandscape) {
+      orientation?.unlock?.();
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      setIsLandscape(false);
+      return;
+    }
+    if (container?.requestFullscreen) {
+      try {
+        if (!document.fullscreenElement) await container.requestFullscreen();
+        await orientation?.lock?.("landscape");
+        setIsLandscape(true);
+      } catch {
+        showFlash("Rotate your phone");
+      }
+      return;
+    }
+    (videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.();
+  };
+
   const togglePiP = async () => {
     const video = videoRef.current;
     if (!video) return;
@@ -329,7 +353,13 @@ function FullVideoPlayer({
   }, [volume, isPlaying]);
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    const onFsChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+      if (!document.fullscreenElement) {
+        screen.orientation?.unlock?.();
+        setIsLandscape(false);
+      }
+    };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
@@ -613,6 +643,17 @@ function FullVideoPlayer({
                 title="Picture in Picture (P)"
               >
                 <PictureInPicture2 className="w-4 h-4" />
+              </button>
+            )}
+
+            {isMobile && (
+              <button
+                onClick={toggleLandscape}
+                className="p-1.5 hover:bg-white/10 rounded-lg text-white transition border-none bg-transparent cursor-pointer"
+                aria-label={isLandscape ? "Exit landscape" : "Landscape"}
+                title={isLandscape ? "Exit landscape" : "Landscape"}
+              >
+                <Smartphone className={`w-4 h-4 transition-transform ${isLandscape ? "" : "rotate-90"}`} />
               </button>
             )}
 
