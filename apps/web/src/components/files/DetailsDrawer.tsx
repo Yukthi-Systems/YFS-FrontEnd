@@ -38,6 +38,7 @@ import { getFileIcon, getItemIcon } from "./FileIcon";
 import { MediaPlayer } from "../viewers/MediaPlayer";
 import { ARCHIVE_FORMATS, canArchiveOnServer, useStreamUrl } from "../../hooks/useDownload";
 import { useFileInfo } from "../../hooks/useFileInfo";
+import { useFolderCounts } from "../../hooks/useFolder";
 import { useAuth } from "../../hooks/useAuth";
 
 const PLACEHOLDER_SVG =
@@ -197,24 +198,27 @@ export function InfoRow({ label, children }: { label: string; children: React.Re
   );
 }
 
-// Direct + total counts of an item's live descendants.
-function folderContents(files: FileItem[], rootId: string) {
-  const direct = files.filter((f) => f.parentId === rootId && !f.isDeleted);
-  const seen = new Set<string>();
-  const queue = [rootId];
-  let folders = 0;
-  let leaves = 0;
-  while (queue.length) {
-    const pid = queue.shift()!;
-    for (const f of files) {
-      if (f.parentId !== pid || f.isDeleted || seen.has(f.id)) continue;
-      seen.add(f.id);
-      queue.push(f.id);
-      if (f.isFolder) folders++;
-      else leaves++;
-    }
+function FolderContentRows({ item }: { item: FileItem }) {
+  const { data, isError, isLoading } = useFolderCounts(item);
+  if (!data) {
+    const placeholder = isLoading ? "Loading…" : isError ? "Couldn't load" : "—";
+    return (
+      <>
+        <InfoRow label="Contains">{placeholder}</InfoRow>
+        <InfoRow label="Items here">{placeholder}</InfoRow>
+      </>
+    );
   }
-  return { directCount: direct.length, folders, files: leaves };
+  const { folders, files, total, hasMore } = data;
+  const contains = [folders && `${folders} folder${folders > 1 ? "s" : ""}`, files && `${files} file${files > 1 ? "s" : ""}`]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <>
+      <InfoRow label="Contains">{hasMore ? `More than ${total - 1} items` : contains || "Empty"}</InfoRow>
+      <InfoRow label="Items here">{hasMore ? `${total}+` : total}</InfoRow>
+    </>
+  );
 }
 
 function getPermissionsLabel(perms: InternalSharePermissions | null): string {
@@ -252,7 +256,6 @@ function getPermissionsTooltip(perms: InternalSharePermissions | null): string {
 
 export function DetailsDrawer({
   item,
-  files,
   pathLabel,
   permissions = null,
   onClose,
@@ -267,7 +270,6 @@ export function DetailsDrawer({
   onSaveDescription,
 }: {
   item: FileItem;
-  files: FileItem[];
   pathLabel: string;
   // Caller's permissions when `item` is in a "Shared with me" subtree; null otherwise.
   permissions?: InternalSharePermissions | null;
@@ -362,22 +364,7 @@ export function DetailsDrawer({
             {item.isFolder ? "Folder" : `${item.extension ? item.extension.toUpperCase() + " · " : ""}${KIND_LABEL[item.type]}`}
           </InfoRow>
 
-          {item.isFolder &&
-            (() => {
-              const c = folderContents(files, item.id);
-              return (
-                <>
-                  <InfoRow label="Contains">
-                    {c.folders + c.files === 0
-                      ? "Empty"
-                      : [c.folders && `${c.folders} folder${c.folders > 1 ? "s" : ""}`, c.files && `${c.files} file${c.files > 1 ? "s" : ""}`]
-                          .filter(Boolean)
-                          .join(", ")}
-                  </InfoRow>
-                  <InfoRow label="Items here">{c.directCount}</InfoRow>
-                </>
-              );
-            })()}
+          {item.isFolder && <FolderContentRows item={item} />}
 
           {!item.isFolder && item.version != null && <InfoRow label="Version">v{item.version}</InfoRow>}
 

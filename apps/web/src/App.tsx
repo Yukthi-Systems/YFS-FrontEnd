@@ -701,7 +701,6 @@ function App() {
         {selectedItem && (
           <DetailsDrawer
             item={selectedItem}
-            files={files}
             pathLabel={getItemPath(files, selectedItem)}
             permissions={selectedItem.sharedIn?.permissions ?? getSharedPermissions(selectedItem.id)}
             onClose={selection.clearSelection}
