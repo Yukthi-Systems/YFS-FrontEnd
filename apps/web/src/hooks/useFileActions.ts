@@ -20,7 +20,7 @@ import type { FileItem } from "../types/file";
 import type { ToastVariant } from "../atoms/toast";
 import type { FileWithRelativePath } from "../atoms/uploadQueue";
 import { downloadAsZip } from "../utils/zipDownload";
-import { busyMessage, canDownloadItem, itemBusyReason, shortName } from "../utils/format";
+import { busyMessage, canDownloadItem, deleteBlockedReason, itemBusyReason, shortName } from "../utils/format";
 import { canArchiveOnServer, useDownload, useFolderArchive } from "./useDownload";
 import type { ArchiveExportType } from "@yfs/service";
 import type { MoveResult } from "../services/fileSystemStore";
@@ -85,8 +85,19 @@ export function useFileActions({
   const openCreateFolderModal = () => setActiveModal("createFolder");
   const closeCreateFolderModal = () => setActiveModal(null);
 
+  // Only sees loaded rows; the server has the final say.
+  const folderNameTaken = (rawName: string, parentId: string | null, exceptId?: string): boolean => {
+    const name = sanitizeName(rawName);
+    const taken = files.some(
+      (f) => f.isFolder && !f.isDeleted && f.parentId === parentId && f.name === name && f.id !== exceptId
+    );
+    if (taken) showToast(`A folder named "${shortName(name)}" already exists here`, "error");
+    return taken;
+  };
+
   const handleCreateFolderConfirm = async (name: string) => {
     setActiveModal(null);
+    if (folderNameTaken(name, currentFolderId)) return;
     const created = fileSystem.createFolder(name, currentFolderId);
     if (!created) {
       showToast("Folder name can't be empty", "error");
@@ -149,12 +160,12 @@ export function useFileActions({
 
   const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
-  // Drops locked/processing items, telling the user why; returns the ids that can proceed.
+  // Drops locked/processing/failed items, telling the user why; returns the ids that can proceed.
   const withoutBusy = (ids: string[], action: string): string[] => {
     const items = ids.map((id) => files.find((f) => f.id === id)).filter((f): f is FileItem => !!f);
     const busy = items.filter((f) => itemBusyReason(f));
     if (busy.length === 1 && items.length === 1) showToast(busyMessage(busy[0], action)!, "error");
-    else if (busy.length > 0) showToast(`Skipping ${plural(busy.length, "item")} that are locked or still processing`, "error");
+    else if (busy.length > 0) showToast(`Skipping ${plural(busy.length, "item")} that are locked, still processing or failed`, "error");
     return items.filter((f) => !itemBusyReason(f)).map((f) => f.id);
   };
 
@@ -177,6 +188,8 @@ export function useFileActions({
   const handleRenameConfirm = async (name: string) => {
     const target = renameTarget;
     setRenameTarget(null);
+    const item = files.find((f) => f.id === target?.id);
+    if (item?.isFolder && folderNameTaken(name, item.parentId, item.id)) return;
     if (target && (await fileSystem.renameItem(target.id, name))) showToast("Renamed", "success");
   };
 
@@ -212,7 +225,10 @@ export function useFileActions({
   // Not optimistic: permanentDeleteItems reports what actually succeeded.
   const requestPermanentDelete = (ids: string[]) => {
     if (ids.length === 0) return;
-    const removable = withoutBusy(ids, "deleted");
+    const targets = files.filter((f) => ids.includes(f.id));
+    const removable = targets.filter((f) => !deleteBlockedReason(f)).map((f) => f.id);
+    if (removable.length < targets.length)
+      showToast(`${plural(targets.length - removable.length, "locked or processing file")} can't be deleted`, "error");
     if (removable.length === 0) {
       closeContextMenu();
       return;

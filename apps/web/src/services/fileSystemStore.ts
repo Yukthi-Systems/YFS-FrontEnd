@@ -48,7 +48,7 @@ import {
   getUserById,
 } from "@yfs/service";
 import { sanitizeName, categorizeByName } from "../utils/fileType";
-import { isItemLocked, itemBusyReason, shortName } from "../utils/format";
+import { deleteBlockedReason, isItemLocked, itemBusyReason, shortName } from "../utils/format";
 import { generateStorageKey, putBlob } from "../services/blobStore";
 import { queryClient, userQueryKey, USER_STALE_MS } from "../lib/queryClient";
 import { showToast } from "../atoms/toast";
@@ -749,14 +749,23 @@ const ensureTrashFolder = async (): Promise<string | null> => {
 
   if (!authSnapshot.token) return null;
 
-  const readRoot = async () =>
-    withFreshToken((t) => listRootFolders(t, { limit: PAGE_SIZE, offset: 0 })).catch((err) => {
+  const isTrash = (r: BackendResource) => r.is_resource_folder && r.resource_name === TRASH_FOLDER_NAME;
+
+  // Trash can be on any page. Returns the page holding it, else the last page; undefined on failure.
+  const readRoot = async () => {
+    try {
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const page = await withFreshToken((t) => listRootFolders(t, { limit: PAGE_SIZE, offset }));
+        if (!page || page.some(isTrash) || page.length < PAGE_SIZE) return page;
+      }
+    } catch (err) {
       console.warn("ensureTrashFolder: could not read root listing", err);
       return undefined;
-    });
+    }
+  };
 
   let listing = await readRoot();
-  if (listing && !listing.some((r) => r.is_resource_folder && r.resource_name === TRASH_FOLDER_NAME)) {
+  if (listing && !listing.some(isTrash)) {
     try {
       await withFreshToken((t) =>
         apiCreateFolder(t, {
@@ -771,7 +780,7 @@ const ensureTrashFolder = async (): Promise<string | null> => {
     listing = await readRoot();
   }
 
-  const match = listing?.find((r) => r.is_resource_folder && r.resource_name === TRASH_FOLDER_NAME);
+  const match = listing?.find(isTrash);
   if (!match) return null;
 
   const mapped = (listing ?? []).map((r) => mapResource(r, ownerEmail));
@@ -1206,7 +1215,7 @@ export const permanentDeleteItems = async (ids: string[]): Promise<{ deleted: nu
   const files = store.get(filesAtom);
   const targets = ids
     .map((id) => files.find((f) => f.id === id))
-    .filter((f): f is FileItem => !!f && !itemBusyReason(f));
+    .filter((f): f is FileItem => !!f && !deleteBlockedReason(f));
 
   if (targets.length < ids.length) {
     showToast(`Skipped ${ids.length - targets.length} locked or processing item(s)`, "error");

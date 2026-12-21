@@ -18,8 +18,9 @@
 import type { UserInfo } from "../atoms/auth";
 import type { FileItem } from "../types/file";
 
-// Size stays 0 until the Storage API's callback lands; past this, treat it as failed.
-const PROCESSING_TIMEOUT_SECONDS = 65536;
+// Size stays 0 until the Storage API's callback lands. 12h outlasts the longest upload session (11.3h
+// for 50GB), so nothing can still be uploading. The server doesn't check this age.
+const PROCESSING_TIMEOUT_SECONDS = 12 * 60 * 60;
 
 type ProcessingCheckItem = { isFolder?: boolean; size?: number | null; createdAt?: string };
 
@@ -70,15 +71,23 @@ export const shortName = (name: string, max = 28): string => {
 export const canDownloadItem = (item: ProcessingCheckItem): boolean =>
   !!item.isFolder || (!isItemProcessing(item) && !isItemFailed(item));
 
-// Locked or still-processing files can't be renamed, moved, shared, trashed or deleted.
+// These files can't be renamed, moved, shared or trashed. Failed rows in Trash are real empty files, so allow restore.
 export const itemBusyReason = (
-  item: (LockCheckItem & ProcessingCheckItem) | null | undefined,
+  item: (LockCheckItem & ProcessingCheckItem & { isDeleted?: boolean }) | null | undefined,
   fileInfo?: { is_locked?: boolean } | null
-): "locked" | "still processing" | null => {
+): "locked" | "still processing" | "a failed upload" | null => {
   if (!item) return null;
   if (isItemLocked(item, fileInfo)) return "locked";
   if (isItemProcessing(item)) return "still processing";
+  if (isItemFailed(item) && !item.isDeleted) return "a failed upload";
   return null;
+};
+
+// Failed uploads have no content, so permanent delete is the only thing left to do with them.
+export const deleteBlockedReason = (item: (LockCheckItem & ProcessingCheckItem) | null | undefined): string | null => {
+  if (!item) return null;
+  if (isItemLocked(item)) return "File is locked";
+  return isItemProcessing(item) ? "File is still processing" : null;
 };
 
 export const busyMessage = (item: { name: string } & Parameters<typeof itemBusyReason>[0], action: string): string | null => {

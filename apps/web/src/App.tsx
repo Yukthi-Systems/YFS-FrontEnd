@@ -28,7 +28,7 @@ import "./App.css";
 import type { FileItem } from "./types/file";
 import type { ExternalShare } from "@yfs/service";
 import { getFilteredSortedItems, getItemPath, sortItems } from "./utils/fileQueries";
-import { canDownloadItem, itemBusyReason } from "./utils/format";
+import { canDownloadItem, itemBusyReason, deleteBlockedReason } from "./utils/format";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useSsoAutoLogin } from "./hooks/useSsoAutoLogin";
 import { useContextMenuState } from "./hooks/useContextMenuState";
@@ -585,6 +585,11 @@ function App() {
                     }
                     changeBlockedReason={
                       checkedItems.length > 0 && checkedItems.every((f) => itemBusyReason(f))
+                        ? "Selected files are locked, still processing or failed"
+                        : null
+                    }
+                    deleteBlockedReason={
+                      checkedItems.length > 0 && checkedItems.every((f) => deleteBlockedReason(f))
                         ? "Selected files are locked or still processing"
                         : null
                     }

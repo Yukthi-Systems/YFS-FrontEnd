@@ -19,7 +19,7 @@ import { useState } from "react";
 import { ChevronDown, Download, FolderOpen, RotateCcw, Trash2, XCircle, FolderInput, Pencil, History, Share2, Palette, Check, Lock, Link2 } from "lucide-react";
 import type { FileItem, InternalSharePermissions } from "../../types/file";
 import { SHARED_ROOT_ID } from "../../types/file";
-import { isItemFailed, isItemProcessing, isItemLocked, itemBusyReason } from "../../utils/format";
+import { isItemFailed, isItemProcessing, isItemLocked, itemBusyReason, deleteBlockedReason } from "../../utils/format";
 import { FOLDER_COLORS, FOLDER_ICONS } from "./FileIcon";
 import type { ArchiveExportType } from "@yfs/service";
 import { ARCHIVE_FORMATS, canArchiveOnServer } from "../../hooks/useDownload";
@@ -80,6 +80,7 @@ export function ItemContextMenu({
   const effectivePermissions = permissions ?? item.sharedIn?.permissions ?? null;
   const locked = isItemLocked(item);
   const busy = itemBusyReason(item);
+  const deleteBlocked = deleteBlockedReason(item);
   const busyTitle = busy ? `File is ${busy}` : undefined;
 
   // In a shared subtree, only offer what the share grants. Own items: everything.
@@ -280,8 +281,8 @@ export function ItemContextMenu({
           </button>
           <button
             onClick={onPermanentDelete}
-            disabled={!!busy}
-            title={busyTitle}
+            disabled={!!deleteBlocked}
+            title={deleteBlocked ?? undefined}
             className={destructiveClass}
           >
             <Trash2 className="w-3.5 h-3.5" /> Delete Permanently
@@ -303,8 +304,8 @@ export function ItemContextMenu({
             // Skips Trash; distinct icon from "Move to Trash".
             <button
               onClick={onPermanentDelete}
-              disabled={!!busy}
-              title={busyTitle}
+              disabled={!!deleteBlocked}
+              title={deleteBlocked ?? undefined}
               className={destructiveClass}
             >
               <XCircle className="w-3.5 h-3.5" /> Delete Permanently

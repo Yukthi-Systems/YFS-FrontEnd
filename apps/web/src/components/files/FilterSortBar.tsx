@@ -119,6 +119,7 @@ export function FilterSortBar({
   onBatchDownload,
   downloadBlockedReason,
   changeBlockedReason,
+  deleteBlockedReason,
   canDownload = true,
   canTrash = true,
   canDelete = true,
@@ -141,6 +142,7 @@ export function FilterSortBar({
   // Set when nothing in the selection can be downloaded / changed; shown as the button tooltip.
   downloadBlockedReason?: string | null;
   changeBlockedReason?: string | null;
+  deleteBlockedReason?: string | null;
   // Inside a shared folder, only what the share grants (same rules as ItemContextMenu).
   canDownload?: boolean;
   canTrash?: boolean;
@@ -169,9 +171,9 @@ export function FilterSortBar({
               <button
                 type="button"
                 onClick={onBatchPermanentDelete}
-                disabled={!!changeBlockedReason}
+                disabled={!!deleteBlockedReason}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-red-500 hover:text-red-400 hover:bg-red-500/10 rounded-full transition cursor-pointer border-none bg-transparent disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                title={changeBlockedReason ?? "Permanently delete selected items"}
+                title={deleteBlockedReason ?? "Permanently delete selected items"}
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span className="max-[640px]:hidden">Delete</span>
@@ -211,9 +213,9 @@ export function FilterSortBar({
                 <button
                   type="button"
                   onClick={onBatchPermanentDelete}
-                  disabled={!!changeBlockedReason}
+                  disabled={!!deleteBlockedReason}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-red-500 hover:text-red-400 hover:bg-red-500/10 rounded-full transition cursor-pointer border-none bg-transparent disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                  title={changeBlockedReason ?? "Permanently delete selected items"}
+                  title={deleteBlockedReason ?? "Permanently delete selected items"}
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span className="max-[640px]:hidden">Delete</span>
