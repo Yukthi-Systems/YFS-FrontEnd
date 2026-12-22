@@ -1,6 +1,6 @@
 # Security Policy
 
-Yukthi File System stores and shares user files and handles authentication and session data, so we take security reports seriously and appreciate responsible disclosure.
+YFS stores and shares user files and handles authentication and session data, so we take security reports seriously and appreciate responsible disclosure.
 
 ## Reporting a Vulnerability
 

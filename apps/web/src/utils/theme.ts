@@ -29,6 +29,8 @@ export const applyTheme = (t: Theme) => {
   const root = document.documentElement;
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved;
+  // Status/navigation bar on mobile and installed apps: match the page background, not the accent.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolved === "dark" ? "#16171d" : "#ffffff");
 };
 
 const hexToRgba = (hex: string, alpha: number): string => {

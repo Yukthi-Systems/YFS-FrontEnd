@@ -697,7 +697,7 @@ function PeopleTab({
 
         <div className="flex gap-2 text-[11px] leading-normal text-text-main">
           <Info className="w-3.5 h-3.5 shrink-0 mt-px text-accent" />
-          <span>Only people in your organization who have signed in to YFS at least once.</span>
+          <span>Only people in your organization who have signed in to Files at least once.</span>
         </div>
       </div>
 

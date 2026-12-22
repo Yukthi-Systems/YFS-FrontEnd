@@ -17,6 +17,7 @@
 
 import { Check, RotateCcw } from "lucide-react";
 import { ShareGate, gatePrimaryButton, gateSecondaryButton } from "./ShareGate";
+import { APP_NAME } from "../../utils/brand";
 
 // Separate route so the share link leaves the address bar; ?from= keeps "Reopen" working.
 export function ShareEndedView() {
@@ -24,7 +25,7 @@ export function ShareEndedView() {
 
   return (
     <ShareGate
-      icon={<Check className="w-7 h-7" />}
+      icon={<Check className="w-6 h-6" />}
       title="You've left this share"
       description="Your access through this link has ended. You can reopen it any time while the link is still active."
     >
@@ -34,7 +35,7 @@ export function ShareEndedView() {
         </button>
       )}
       <button onClick={() => window.location.assign("/")} className={from ? gateSecondaryButton : gatePrimaryButton}>
-        Go to YFS
+        Go to {APP_NAME}
       </button>
     </ShareGate>
   );

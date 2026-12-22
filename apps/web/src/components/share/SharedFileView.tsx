@@ -85,6 +85,7 @@ import { PhoneInput } from "../common/PhoneInput";
 import { ShareAccessBadge, ShareNoteBanner } from "./ShareAccessBadge";
 import { SharedDetailsPanel } from "./SharedDetailsPanel";
 import { ShareGate, gatePrimaryButton, gateSecondaryButton } from "./ShareGate";
+import { APP_NAME, APP_TITLE } from "../../utils/brand";
 
 interface Crumb {
   id: string;
@@ -269,7 +270,7 @@ export function SharedFileView() {
   };
 
   useEffect(() => {
-    document.title = "Shared folder · YFS";
+    document.title = `Shared folder · ${APP_TITLE}`;
   }, []);
 
   if (!shareId || sessionMutation.isError) {
@@ -279,7 +280,7 @@ export function SharedFileView() {
       return (
         <ShareGate
           tone="danger"
-          icon={<AlertCircle className="w-7 h-7" />}
+          icon={<AlertCircle className="w-6 h-6" />}
           title="Couldn't open this link"
           description={errorMessage(sessionMutation.error, "Check your connection and try again.")}
         >
@@ -292,7 +293,7 @@ export function SharedFileView() {
     return (
       <ShareGate
         tone="danger"
-        icon={expired ? <ShieldAlert className="w-7 h-7" /> : <FileWarning className="w-7 h-7" />}
+        icon={expired ? <ShieldAlert className="w-6 h-6" /> : <FileWarning className="w-7 h-7" />}
         title={expired ? "This link has expired" : "Link not found"}
         description={
           expired
@@ -301,7 +302,7 @@ export function SharedFileView() {
         }
       >
         <button onClick={() => window.location.assign("/")} className={gateSecondaryButton}>
-          Go to YFS
+          Go to {APP_NAME}
         </button>
       </ShareGate>
     );
@@ -309,14 +310,14 @@ export function SharedFileView() {
 
   if (!session || (granted && infoQuery.isPending)) {
     return (
-      <ShareGate icon={<Loader2 className="w-7 h-7 animate-spin" />} title="Opening shared link…" description="Checking the link and your access." />
+      <ShareGate icon={<Loader2 className="w-6 h-6 animate-spin" />} title="Opening shared link…" description="Checking the link and your access." />
     );
   }
 
   if (needsPassword) {
     return (
       <ShareGate
-        icon={<Lock className="w-7 h-7" />}
+        icon={<Lock className="w-6 h-6" />}
         title="Password required"
         description="The owner protected this link with a password. Enter it to continue."
       >
@@ -361,7 +362,7 @@ export function SharedFileView() {
     const typeNoun = (t: OtpType) => (t === "email" ? "email address" : "phone number");
     return (
       <ShareGate
-        icon={<ShieldCheck className="w-7 h-7" />}
+        icon={<ShieldCheck className="w-6 h-6" />}
         title="Verification required"
         description={
           otpSent
@@ -509,7 +510,7 @@ export function SharedFileView() {
     return (
       <ShareGate
         tone="danger"
-        icon={<AlertCircle className="w-7 h-7" />}
+        icon={<AlertCircle className="w-6 h-6" />}
         title="Couldn't open this share"
         description={errorMessage(infoQuery.error, "Something went wrong loading the share details.")}
       >
@@ -524,9 +525,9 @@ export function SharedFileView() {
   if (!info.share_folder_target_id) {
     return (
       <ShareGate
-        icon={<FileIcon className="w-7 h-7" />}
+        icon={<FileIcon className="w-6 h-6" />}
         title="A file was shared with you"
-        description={`Your access is confirmed. ${FILE_UNAVAILABLE} Ask the owner to share it with your YFS account instead.`}
+        description={`Your access is confirmed. ${FILE_UNAVAILABLE} Ask the owner to share it with your account instead.`}
       >
         <div className="flex justify-center">
           <ShareAccessBadge info={info} session={session} />
@@ -875,8 +876,8 @@ function SharedFolderBrowser({
       <header className="h-14 min-h-14 border-b border-border-main px-5 flex items-center justify-between gap-3 md:gap-6 box-border max-[768px]:px-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xl text-accent flex items-center justify-center">⚡</span>
-            <span className="text-lg font-bold text-text-heading tracking-tight max-[480px]:hidden">YFS</span>
+            <img src="/favicon.svg" alt="" width={24} height={24} className="w-6 h-6 rounded-md shrink-0" />
+            <span className="text-lg font-bold text-text-heading tracking-tight max-[480px]:hidden">{APP_NAME}</span>
           </div>
           <div className="h-5 w-px bg-border-main shrink-0 max-[480px]:hidden" />
           {header}

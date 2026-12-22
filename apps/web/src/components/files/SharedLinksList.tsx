@@ -52,7 +52,7 @@ export function SharedLinksList({
     const url = shareUrl(shareId);
     if (navigator.share) {
       try {
-        await navigator.share({ title: "YFS shared link", url });
+        await navigator.share({ title: "Shared link", url });
       } catch {
         /* user dismissed the share sheet, or the OS declined it — nothing to do */
       }

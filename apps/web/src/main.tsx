@@ -21,6 +21,7 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 import App from './App.tsx'
+import { APP_TITLE } from './utils/brand.ts'
 import { queryClient } from './lib/queryClient.ts'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { ThemeEffect } from './components/ThemeEffect.tsx'
@@ -34,6 +35,8 @@ import { CollaboraStandaloneView } from './components/viewers/CollaboraStandalon
 const path = window.location.pathname
 const isSharedRoute = path.startsWith('/share/')
 const isShareEnded = path === '/share-ended'
+
+document.title = APP_TITLE
 const isCollaboraStandalone = path === '/collabora'
 
 createRoot(document.getElementById('root')!).render(

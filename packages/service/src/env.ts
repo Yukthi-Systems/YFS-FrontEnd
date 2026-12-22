@@ -20,7 +20,8 @@ export type RuntimeEnvKey =
   | "VITE_SSO_APP_ID"
   | "VITE_STORAGE_URL"
   | "VITE_COLLABORA_URL"
-  | "VITE_COLLABORA_LOADER_URL";
+  | "VITE_COLLABORA_LOADER_URL"
+  | "VITE_BRAND_NAME";
 
 declare global {
   // Written at container start by env.sh into /env-config.js.

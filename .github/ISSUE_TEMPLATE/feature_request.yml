@@ -1,12 +1,12 @@
 name: ✨ Feature Request
-description: Suggest a new feature or enhancement for Yukthi File System (YFS)
+description: Suggest a new feature or enhancement for YFS
 title: "[Feature]: "
 labels: ["enhancement", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting an idea to improve Yukthi File System (YFS)!
+        Thanks for suggesting an idea to improve YFS!
         💬 Want to discuss your idea with the community first? Join our [Discord server](https://discord.gg/29zTxvque).
 
   - type: textarea

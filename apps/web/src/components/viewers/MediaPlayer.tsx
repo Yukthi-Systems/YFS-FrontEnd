@@ -528,7 +528,7 @@ function FullVideoPlayer({
             style={{ width: `${bufferedPct}%` }}
           />
           <div
-            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-accent to-purple-500 rounded-full"
+            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-accent to-sky-500 rounded-full"
             style={{ width: `${playedPct}%` }}
           />
           <div

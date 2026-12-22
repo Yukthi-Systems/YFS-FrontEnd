@@ -25,7 +25,7 @@ import {
 import { ssoLogin } from "./auth";
 import type { BackendUserInfo, SsoProfile } from "./types";
 
-// App identifier registered with the Yukthi SSO service.
+// App identifier registered with the SSO service.
 export const SSO_APP_ID = readEnv("VITE_SSO_APP_ID");
 
 // Added to the return URL after a blocked-popup redirect; the SSO cookie is already set on return.

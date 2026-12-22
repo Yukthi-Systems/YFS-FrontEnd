@@ -1,6 +1,6 @@
-# Yukthi File System (YFS) — Web UI
+# YFS — Web UI
 
-The web front end for **Yukthi File System**, a self-hostable file storage and sharing platform. Browse, upload, preview, edit and share files and folders from the browser, with resumable uploads, version history, public links and in-browser document editing through Collabora Online.
+The web front end for **YFS**, a self-hostable file storage and sharing platform. Browse, upload, preview, edit and share files and folders from the browser, with resumable uploads, version history, public links and in-browser document editing through Collabora Online.
 
 [![Discord](https://img.shields.io/discord/29zTxvque?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/29zTxvque)
 
@@ -33,7 +33,7 @@ The web front end for **Yukthi File System**, a self-hostable file storage and s
 - **Styling:** Tailwind CSS v4, [Lucide](https://lucide.dev/) icons
 - **Uploads:** tus-js-client
 - **Viewers:** react-pdf, CodeMirror, SheetJS, mammoth
-- **Auth:** Yukthi SSO
+- **Auth:** SSO
 - **Tooling:** npm workspaces, Oxlint
 
 ## 📁 Project Structure
@@ -57,7 +57,7 @@ Workspaces depend on each other with `"@yfs/<name>": "*"` and are linked by `npm
 
 - Node.js 22 or newer
 - npm
-- A running [YFS-Main-API](https://github.com/Yukthi-Systems/YFS-Main-API) and [YFS-Files-Api](https://github.com/Yukthi-Systems/YFS-Files-Api), plus a Yukthi SSO instance
+- A running [YFS-Main-API](https://github.com/Yukthi-Systems/YFS-Main-API) and [YFS-Files-Api](https://github.com/Yukthi-Systems/YFS-Files-Api), plus an SSO instance
 
 ### Installation
 
@@ -83,10 +83,11 @@ cp apps/web/.env.example apps/web/.env
 | Variable | Description |
 | --- | --- |
 | `VITE_API_URL` | YFS-Main-API base URL |
-| `VITE_SSO_URL` | Yukthi SSO base URL |
+| `VITE_SSO_URL` | SSO base URL |
 | `VITE_SSO_APP_ID` | App id registered with the SSO service |
 | `VITE_STORAGE_URL` | Storage API origin, used when an upload session has no `base_url` |
 | `VITE_COLLABORA_URL` | Collabora Online origin |
+| `VITE_BRAND_NAME` | Optional. Organisation name shown in the UI ("Files – <name>"). Defaults to Mail Service 25 |
 | `VITE_COLLABORA_LOADER_URL` | Optional. Collabora loader URL used when `discovery.xml` can't be fetched |
 
 ## 💻 Development

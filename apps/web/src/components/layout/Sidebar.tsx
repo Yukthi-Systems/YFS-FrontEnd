@@ -41,6 +41,7 @@ import { OfficeFileMenuItems } from "../files/OfficeFileMenuItems";
 import { StorageFullHint } from "../common/StorageFullHint";
 import type { OfficeKind } from "../../utils/officeTemplates";
 import { formatUsagePercent, storageUsageColors } from "../../utils/format";
+import { BRAND_NAME } from "../../utils/brand";
 
 type NavItem = { tab: SidebarTab; label: string; icon: typeof Folder };
 
@@ -185,13 +186,13 @@ export function Sidebar({
       <div className="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto overflow-x-hidden -mr-3 pr-3">
         <div className={`flex items-center gap-2 px-1 py-1 ${collapsed ? "justify-center" : "justify-between"}`}>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xl text-accent flex items-center justify-center shrink-0">⚡</span>
+            <img src="/favicon.svg" alt="" width={24} height={24} className="w-6 h-6 rounded-md shrink-0" />
             {!collapsed && (
               <span
                 className="text-lg font-bold text-text-heading tracking-tight truncate"
-                title={user?.organization_name || "YFS"}
+                title={user?.organization_name || BRAND_NAME}
               >
-                {user?.organization_name || "YFS"}
+                {user?.organization_name || BRAND_NAME}
               </span>
             )}
           </div>

@@ -22,7 +22,7 @@ import { useToast } from "./atoms/toast";
 import { useUploadQueue } from "./hooks/useUploadQueue";
 import { useUserSettings } from "./hooks/useUserSettings";
 import { UserSettingsBridge } from "./components/UserSettingsBridge";
-import { AlertCircle, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Trash2 } from "lucide-react";
 import "./App.css";
 
 import type { FileItem } from "./types/file";
@@ -43,6 +43,7 @@ import { useFileSearch } from "./hooks/useFileSearch";
 import { useMyQuota, useRefreshUserQuota, useStorageQuota } from "./hooks/useUserQuota";
 
 import { LoginScreen } from "./components/auth/LoginScreen";
+import { AuthLayout } from "./components/auth/AuthLayout";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
 import { FilterSortBar } from "./components/files/FilterSortBar";
@@ -427,12 +428,12 @@ function App() {
 
   if (authLoading) {
     return (
-      <div className="flex w-screen h-screen items-center justify-center bg-bg-main">
-        <div className="w-full max-w-md bg-bg-main/70 backdrop-blur-md border border-border-main rounded-3xl p-10 shadow-lg text-center">
-          <div className="w-8 h-8 border-3 border-border-main border-t-accent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-text-main font-medium">Restoring secure session...</p>
+      <AuthLayout>
+        <div className="flex items-center gap-3 text-sm text-text-main">
+          <Loader2 className="w-5 h-5 animate-spin text-accent" aria-hidden="true" />
+          Restoring your session…
         </div>
-      </div>
+      </AuthLayout>
     );
   }
 

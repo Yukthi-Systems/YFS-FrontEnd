@@ -1,4 +1,4 @@
-# Contributing to Yukthi File System (YFS) — Web UI
+# Contributing to YFS — Web UI
 
 Thanks for considering a contribution. This project follows the standard GitHub fork-and-PR flow — nobody, maintainers included, pushes directly to `main`. Everything lands via a reviewed pull request that passes CI.
 
